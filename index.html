@@ -32,7 +32,7 @@ fieldset{border:0;padding:0;margin:0 0 18px}legend{font-weight:500;padding:0;mar
 <svg id="web" role="img" aria-label="Cobweb diagram of the true path and the DEER path"></svg>
 <div class="key"><span><i style="background:var(--true)"></i>true path</span><span><i style="background:linear-gradient(90deg in oklab,var(--t0),var(--t5),var(--t1))"></i><span id="kn"></span></span></div>
 </div><div>
-<fieldset><legend>Function (tanh)</legend>
+<fieldset><legend>Function</legend><div class="row" role="group" aria-label="Function type"><button id="ft" aria-pressed="true">tanh</button><button id="fs" aria-pressed="false">sine</button></div><p id="fx" style="margin-top:8px;color:var(--soft);font-size:14px"></p>
 <label>Slope<output id="ao"></output><input type="range" id="a" min="-3" max="3" step="0.02"></label>
 <label>Bend<output id="co"></output><input type="range" id="c" min="0" max="2" step="0.05"></label>
 <label>Bias<output id="bo"></output><input type="range" id="b" min="-1.5" max="1.5" step="0.05"></label>
@@ -42,8 +42,8 @@ fieldset{border:0;padding:0;margin:0 0 18px}legend{font-weight:500;padding:0;mar
 {
 const $=i=>document.getElementById(i),TOL=1e-6;
 // b: bias, s: start, T: time steps, m: bounces shown
-let q={a:-1.34,c:1,b:0,s:.1,T:30,m:10},k=1,R,timer,raf,w=0,sp=2,pos=null,done=false,busy=false;
-const fn=q=>{const{a,b,c}=q;return c<1e-9?[x=>a*x+b,()=>a]:[x=>a*Math.tanh(c*x)/c+b,x=>a*(1-Math.tanh(c*x)**2)]};
+let q={fn:"tanh",a:-1.34,c:1,b:0,s:.1,T:30,m:10},k=1,R,timer,raf,w=0,sp=2,pos=null,done=false,busy=false;
+const fn=q=>{const{a,b,c}=q;return c<1e-9?[x=>a*x+b,()=>a]:q.fn=="sin"?[x=>a*Math.sin(c*x)/c+b,x=>a*Math.cos(c*x)]:[x=>a*Math.tanh(c*x)/c+b,x=>a*(1-Math.tanh(c*x)**2)]};
 function run(q){
  const[f,d]=fn(q),T=q.T,tr=[q.s];let lam=0;
  for(let t=0;t<T;t++){lam+=Math.log(Math.max(Math.abs(d(tr[t])),1e-12));tr.push(f(tr[t]))}
@@ -62,11 +62,13 @@ const range=(v,p)=>{let l=Math.min(...v),h=Math.max(...v),w=Math.max(h-l,.6),m=(
 const hue=t=>{const m=Math.min(q.T,w+q.m);if(t<=w||t>m)return"var(--line)";const p=m-w<2?50:100*(t-w-1)/(m-w-1);return p<50?`color-mix(in oklab,var(--t5) ${(2*p).toFixed(0)}%,var(--t0))`:`color-mix(in oklab,var(--t1) ${(2*p-100).toFixed(0)}%,var(--t5))`};
 // pos: -2 to -1 drops each landing point vertically onto the curve, -1 to 0 draws the tangent at every one, then 0, 1, 2... counts bounces followed; null means finished
 const still=matchMedia("(prefers-reduced-motion:reduce)");
-// F is the visible window. Moving Start keeps it still, then glides it to the new path.
+// F is the visible window. It follows DEER's path outward and back in. Moving Start keeps it still, then glides it over.
 let F=null,glide,wait;
-const fit=()=>range(R.tr.slice(w,Math.min(q.T,w+q.m)+1),.3);
+const fit=()=>{const m=q.m+1,last=pos==null?m:Math.floor(pos)+2,d=pos!=null&&pos<0?R.its[k-1].slice(0,m):R.its[k].slice(0,Math.min(m,last));
+ return range([...R.tr.slice(0,m),...d],.2)};
+const track=dt=>{const b=fit();if(!F||still.matches)F=b;else{const v=1-Math.exp(-dt*2**sp/350);F=F.map((x,i)=>x+(b[i]-x)*v)}};
 const unglide=()=>{clearTimeout(wait);cancelAnimationFrame(glide)};
-function recenter(){const a=F,b=fit();if(still.matches){F=b;return web()}const t0=performance.now();
+function recenter(){unglide();const a=F,b=fit();if(still.matches){F=b;return web()}const t0=performance.now();
  const g=t=>{let v=Math.max(0,Math.min(1,(t-t0)/900));v=v*v*(3-2*v);F=a.map((x,i)=>x+(b[i]-x)*v);web();if(v<1)glide=requestAnimationFrame(g)};glide=requestAnimationFrame(g)}
 function web(){
  const e=$("web"),[W]=fr(e),m=Math.min(q.T,w+q.m),{f,d,tr,its}=R;
@@ -87,25 +89,25 @@ function web(){
  for(let i=w;i<Math.min(m,at+1);i++){let p=P0.slice(2*(i-w),2*(i-w)+3);if(i==at){if(!go2)break;const e=(a,b,v)=>[a[0]+(b[0]-a[0])*v,a[1]+(b[1]-a[1])*v];p=go2<.5?[p[0],e(p[0],p[1],go2*2)]:[p[0],p[1],e(p[1],p[2],go2*2-1)]}seg(p,i,"")}
  for(let i=w;i<Math.min(m,go2>=.5?at+1:at);i++){h+=`<circle cx="${X(n[i])}" cy="${Y(n[i+1])}" r="5" fill="${hue(i+1)}"/>`}
  h+=tx(W-10,28,"next = current",'text-anchor="end"');if(!w)h+=tx(Math.min(W-30,Math.max(4,X(q.s)+8)),W-8,"s₀");
- if(n.slice(w,Math.min(m,at)+1).some(v=>v<lo||v>hi))h+=tx(12,24,"DEER's path leaves the frame",'style="fill:var(--deer)"');
  e.innerHTML=h}
 const len=()=>Math.min(q.m,q.T-w);
 const idle=()=>{cancelAnimationFrame(raf);clearTimeout(timer);busy=false;$("play").textContent="Play"};
 const stop=()=>{idle();pos=null};
 function begin(){const n=k==1&&!done?1:k==R.K?1:k+1;done=false;k=n;pos=-2;view()}
 function run2(until,auto){
- busy=true;$("play").textContent=auto?"Pause":"Play";let last=performance.now();const per=Math.max(260,Math.min(1300,11000/len()));
- const f=t=>{let nx=pos+Math.max(0,Math.min(60,t-last))*2**sp/(pos<0?1700:per);last=t;const end=Math.min(until,len());
-  if(nx>=end){pos=end;if(end>=len()){pos=null;done=true;view();if(auto&&k<R.K){timer=setTimeout(()=>{begin();run2(1e9,true)},700/2**sp);return}}else{web();}return idle()}
-  const j=still.matches&&Math.floor(nx)==Math.floor(pos);pos=nx;if(!j){web()}raf=requestAnimationFrame(f)};
+ busy=true;unglide();$("play").textContent=auto?"Pause":"Play";let last=performance.now();const per=Math.max(260,Math.min(1300,11000/len()));
+ const f=t=>{const dt=Math.max(0,Math.min(60,t-last));let nx=pos+Math.max(0,Math.min(60,t-last))*2**sp/(pos<0?1700:per);last=t;const end=Math.min(until,len());
+  if(nx>=end){pos=end;if(end>=len()){pos=null;done=true;view();recenter();if(auto&&k<R.K){timer=setTimeout(()=>{begin();run2(1e9,true)},700/2**sp);return}}else{web();recenter()}return idle()}
+  const j=still.matches&&Math.floor(nx)==Math.floor(pos);pos=nx;track(dt);if(!j){web()}raf=requestAnimationFrame(f)};
  raf=requestAnimationFrame(f)}
 
 function view(){$("k").max=R.K;$("k").value=k;$("kl").textContent=`Iteration ${k} of ${R.K}`;$("kn").textContent=`DEER, steps 0 to ${q.m}, early to late`;web()}
-function draw(){done=false;R=run(q);k=Math.max(1,Math.min(R.K,k));for(const i of"acbs"){$(i).value=q[i];$(i+"o").textContent=q[i].toFixed(2)}view()}
+function draw(){$("fx").textContent=`f(x) = slope · ${q.fn=="sin"?"sin":"tanh"}(bend · x) / bend + bias`;done=false;R=run(q);k=Math.max(1,Math.min(R.K,k));for(const i of"acbs"){$(i).value=q[i];$(i+"o").textContent=q[i].toFixed(2)}view()}
 const spd=()=>{$("sp").value=sp;$("vo").textContent="×"+ +(2**sp).toFixed(2)};
 
 for(const i of"acbs")$(i).oninput=e=>{stop();unglide();q[i]=+e.target.value;if(i!="s")F=null;draw();if(i=="s")wait=setTimeout(recenter,450)};
-$("k").oninput=e=>{stop();k=+e.target.value;view()};$("sp").oninput=e=>{sp=+e.target.value;spd()};
+const pick=v=>{stop();unglide();q.fn=v;$("ft").setAttribute("aria-pressed",v=="tanh");$("fs").setAttribute("aria-pressed",v=="sin");F=null;draw()};$("ft").onclick=()=>pick("tanh");$("fs").onclick=()=>pick("sin");
+$("k").oninput=e=>{stop();k=+e.target.value;view();recenter()};$("sp").oninput=e=>{sp=+e.target.value;spd()};
 $("one").onclick=()=>{const w8=busy;idle();if(w8&&pos!=null){pos=Math.min(len(),Math.floor(pos)+1);if(pos>=len()){pos=null;done=true}view()}if(pos==null)begin();run2(Math.floor(pos)+1,false)};
 $("play").onclick=()=>{if(busy)return idle();if(pos==null)begin();run2(1e9,true)};
 
